@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ISLAND ZERO — 3D Map Explorer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--cyan:#67e8f9;--panel:rgba(8,15,24,.82);--line:rgba(148,205,222,.22);color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#07111a;color:#eaf6fb;font-family:Inter,Arial,sans-serif}
+#scene{position:fixed;inset:0}canvas{display:block}
+#vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 35%,rgba(0,7,13,.44) 100%)}
+header{position:fixed;top:20px;left:24px;display:flex;align-items:center;gap:14px;z-index:3;pointer-events:none}
+.logo{font:700 25px Rajdhani;letter-spacing:4px}.logo span{color:var(--cyan)}.sub{font-size:9px;letter-spacing:2px;color:#a6bac5}
+.panel{background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(16px);box-shadow:0 12px 50px #0005;border-radius:12px}
+#menu{position:fixed;z-index:5;left:24px;top:90px;width:290px;padding:20px}
+.eyebrow{font-size:9px;letter-spacing:2px;color:var(--cyan);font-weight:700}
+h1{font:700 34px/1 Rajdhani;margin:8px 0 7px;letter-spacing:1px}
+.muted{color:#9db1bd;font-size:11px;line-height:1.55}
+button,select{font:600 11px Inter;color:#eaf6fb;background:rgba(31,53,67,.85);border:1px solid #557080;border-radius:6px;padding:11px 12px;cursor:pointer;transition:.18s}
+button:hover{border-color:var(--cyan);background:#1b3d4d}
+button.primary{background:#087e91;border-color:#43c9dc;color:white}
+button.primary:hover{background:#099caf}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}.actions .wide{grid-column:1/-1}
+hr{border:0;border-top:1px solid var(--line);margin:16px 0}
+.control{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:9px 0;font-size:10px;color:#c3d3da}
+select{padding:7px;max-width:130px}
+#tips{position:fixed;bottom:22px;left:24px;padding:12px 15px;z-index:3;font-size:10px;color:#bfd0d8;line-height:1.7}
+kbd{padding:2px 5px;border:1px solid #637986;border-radius:4px;background:#1a2a34;color:#fff}
+#stats{position:fixed;right:22px;top:22px;z-index:3;padding:10px 13px;font:10px monospace;letter-spacing:1px;color:#b9d1da}
+#mapbox{position:fixed;right:22px;bottom:22px;width:190px;height:190px;padding:8px;z-index:3}
+#minimap{width:100%;height:100%;border-radius:7px;background:#142b35}
+#maplabel{position:absolute;top:15px;left:16px;font-size:8px;letter-spacing:2px;color:#b9dce6}
+#crosshair{position:fixed;left:50%;top:50%;width:12px;height:12px;transform:translate(-50%,-50%);pointer-events:none;opacity:.5}
+#crosshair:before,#crosshair:after{content:"";position:absolute;background:#d8f8ff}
+#crosshair:before{width:1px;height:12px;left:5px}#crosshair:after{height:1px;width:12px;top:5px}
+#startcover{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:linear-gradient(90deg,rgba(3,10,16,.88),rgba(3,10,16,.28)),url('') center/cover}
+.startcard{width:min(520px,calc(100% - 36px));padding:34px;background:rgba(5,14,22,.88);border:1px solid #557080;border-radius:14px;backdrop-filter:blur(18px)}
+.startcard h1{font-size:58px;letter-spacing:4px}.startcard p{max-width:390px}
+#loading{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;background:#06111b;color:#d9f6fc;font:600 12px Rajdhani;letter-spacing:3px}
+.bar{width:220px;height:3px;background:#243b46;margin-top:12px}.bar i{display:block;width:0;height:100%;background:var(--cyan);transition:width .2s}
+@media(max-width:650px){#menu{top:auto;bottom:15px;left:12px;width:calc(100% - 24px);padding:13px}#menu h1{font-size:25px}#menu .muted,#tips{display:none}#mapbox{width:120px;height:120px;right:12px;top:12px;bottom:auto}#stats{top:142px;right:12px}header{top:12px;left:12px}.actions{margin-top:8px}}
+</style>
+</head>
+<body>
+<div id="scene"></div><div id="vignette"></div>
+<header><div class="logo">ISLAND<span>ZERO</span></div><div class="sub">TACTICAL WORLD / MAP EXPLORER</div></header>
+<section id="menu" class="panel">
+ <div class="eyebrow">OPEN WORLD // 64 KM² SIMULATED REGION</div><h1>MAP CONTROL</h1>
+ <div class="muted">Eine zusammenhängende Insel mit Stadtzentrum, Industrie, Hafen, Flugfeld, Wald, Bergen und Küstenregionen.</div>
+ <div class="actions">
+  <button class="primary wide" id="explore">MAP ERKUNDEN</button>
+  <button id="bird">Vogelperspektive</button><button id="reset">Zurücksetzen</button>
+  <button id="fullscreen">Vollbild</button><button id="export">GLB exportieren</button>
+  <button id="ziphelp" class="wide">Projekt / Export-Hinweis</button>
+ </div>
+ <hr>
+ <div class="control"><span>Grafikqualität</span><select id="quality"><option value="high">Hoch</option><option value="medium" selected>Mittel</option><option value="low">Performance</option></select></div>
+ <div class="control"><span>Schatten</span><input id="shadows" type="checkbox" checked></div>
+ <div class="control"><span>Bewegung</span><span id="mode">Freiflug</span></div>
+</section>
+<div id="tips" class="panel"><b>STEUERUNG</b><br><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> bewegen · <kbd>Q</kbd>/<kbd>E</kbd> hoch/runter<br>Maus umsehen · Mausrad Zoom · <kbd>Shift</kbd> schneller · <kbd>Esc</kbd> Maus lösen</div>
+<div id="stats" class="panel">FPS --<br>POS 0 / 0</div>
+<div id="mapbox" class="panel"><div id="maplabel">ISLAND RADAR</div><canvas id="minimap" width="300" height="300"></canvas></div>
+<div id="crosshair"></div>
+<div id="startcover"><div class="startcard"><div class="eyebrow">NEXT-GEN ENVIRONMENT SHOWCASE</div><h1>ISLAND<span style="color:var(--cyan)"> ZERO</span></h1><p class="muted">Erkunde eine großflächige, prozedural aufgebaute 3D-Insel. Fliege über die Skyline, entdecke den Hafen und schau dir die Landschaft aus nächster Nähe an.</p><button class="primary" id="launch">WELT LADEN & STARTEN</button><div class="muted" style="margin-top:15px">Tipp: Für beste Darstellung auf einem Desktop-PC mit aktueller Grafikkarte öffnen.</div></div></div>
+<div id="loading"><div>GENERATING ISLAND<div class="bar"><i id="progress"></i></div></div></div>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+const WORLD=1800, HALF=WORLD/2, container=document.querySelector('#scene');
+let scene,camera,renderer,clock,terrain,water,ready=false,locked=false, yaw=0,pitch=-.35;
+const keys={}, velocity=new THREE.Vector3(), direction=new THREE.Vector3();
+const objects=new THREE.Group(); objects.name='ISLAND_ZERO_WORLD';
+const mat=(color,rough=.85,metal=0)=>new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});
+const materials={
+ grass:mat('#526d45'), grass2:mat('#718054'), dirt:mat('#766b55'), road:mat('#30383c'), concrete:mat('#858b89'),
+ roof:mat('#424b50'), wall:mat('#a9a69a'), glass:new THREE.MeshStandardMaterial({color:'#8db7c2',metalness:.65,roughness:.22}),
+ dark:mat('#283238'), metal:mat('#68757a',.42,.65), red:mat('#914e3b'), sand:mat('#b4a17b'),
+ tree1:mat('#254b36'), tree2:mat('#3c6240'), trunk:mat('#554333'), water:new THREE.MeshPhysicalMaterial({color:'#1c6278',roughness:.19,metalness:.25,transparent:true,opacity:.91,clearcoat:1}),
+};
+function seeded(seed){let x=seed|0;return ()=>{x=(x*1664525+1013904223)|0;return (x>>>0)/4294967296}}
+const rand=seeded(91237);
+function addMesh(parent,geo,material,x,y,z,rx=0,ry=0,rz=0){const m=new THREE.Mesh(geo,material);m.position.set(x,y,z);m.rotation.set(rx,ry,rz);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
+function box(parent,x,y,z,sx,sy,sz,material,ry=0){return addMesh(parent,new THREE.BoxGeometry(sx,sy,sz),material,x,y,z,0,ry,0)}
+function terrainHeight(x,z){
+ const edge=Math.max(Math.abs(x),Math.abs(z))/(HALF);
+ const island=Math.max(0,1-Math.pow(edge,3.2));
+ const hills= Math.sin(x*.006)*15+Math.cos(z*.008)*12+Math.sin((x+z)*.017)*5;
+ const mountain=Math.max(0,Math.sin((x+350)*.004))*Math.max(0,Math.cos((z-180)*.003))*105;
+ return Math.max(-3, island*(7+hills+mountain)-8);
+}
+function makeTerrain(){
+ const seg=170, geo=new THREE.PlaneGeometry(WORLD,WORLD,seg,seg);geo.rotateX(-Math.PI/2);
+ const p=geo.attributes.position, colors=[];
+ for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),h=terrainHeight(x,z);p.setY(i,h);
+  let c=new THREE.Color(h>65?'#77796c':h>32?'#68745a':h<2?'#9b9878':'#526d45');
+  const noise=rand()*.07;c.offsetHSL(0,0,noise-.035);colors.push(c.r,c.g,c.b)}
+ geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
+ const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1});terrain=addMesh(objects,geo,material,0,0,0);terrain.name='Island terrain';
+}
+function road(x,z,length,width,angle=0){const m=box(objects,x,terrainHeight(x,z)+.22,z,length,.35,width,materials.road,angle);m.name='Road';}
+function building(x,z,w,d,h,kind='office'){
+ const y=terrainHeight(x,z),g=new THREE.Group();g.position.set(x,y,z);objects.add(g);g.name=kind+' building';
+ const wall=kind==='warehouse'?materials.concrete:kind==='village'?materials.wall:materials.roof;
+ box(g,0,h/2,0,w,h,d,wall);
+ if(kind==='office'){
+  const floors=Math.max(3,Math.floor(h/4)), cols=Math.max(2,Math.floor(w/3));
+  for(let f=0;f<floors;f++)for(let c=0;c<cols;c++){
+   const wx=-w/2+1.1+c*(w-1.6)/cols, wy=2+f*(h-3)/floors;
+   box(g,wx,wy,d/2+.025,Math.min(1.7,w/cols*.62),1.25,.06,materials.glass);
+   box(g,wx,wy,-d/2-.025,Math.min(1.7,w/cols*.62),1.25,.06,materials.glass);
+  }
+  box(g,0,h+.25,0,w*.35,.5,d*.35,materials.dark);
+ }else if(kind==='warehouse'){
+  const roof=box(g,0,h+.45,0,w*1.04,.5,d*1.04,materials.metal);roof.rotation.z=.04;
+  for(let i=-1;i<=1;i++)box(g,i*w*.22,2,d/2+.04,w*.12,3,.1,materials.dark);
+ }else{
+  const roof=addMesh(g,new THREE.ConeGeometry(Math.max(w,d)*.78,Math.max(2,h*.25),4),materials.red,0,h+Math.max(1,h*.12),0,0,Math.PI/4,0);roof.scale.set(1,.65,Math.max(w,d)/Math.max(2,Math.max(w,d)*.78));
+  box(g,0,1.1,d/2+.04,w*.22,2.1,.08,materials.dark);
+ }
+ return g;
+}
+function tree(x,z,scale=1){
+ const y=terrainHeight(x,z),g=new THREE.Group();g.position.set(x,y,z);g.scale.setScalar(scale);objects.add(g);
+ addMesh(g,new THREE.CylinderGeometry(.35,.55,4,7),materials.trunk,0,2,0);
+ addMesh(g,new THREE.ConeGeometry(3.2,8,7),rand()>.5?materials.tree1:materials.tree2,0,7,0);
+ addMesh(g,new THREE.ConeGeometry(2.4,6,7),materials.tree1,0,10,0);
+}
+function tower(x,z){
+ const y=terrainHeight(x,z),g=new THREE.Group();g.position.set(x,y,z);objects.add(g);g.name='Observation tower';
+ for(let i=0;i<4;i++){const a=i*Math.PI/2;addMesh(g,new THREE.CylinderGeometry(.12,.16,17,6),materials.metal,Math.cos(a)*2,8.5,Math.sin(a)*2)}
+ box(g,0,17,0,5.5,.5,5.5,materials.metal);
+ box(g,19,0,0,1,38,1,materials.dark);
+}
+function makeIsland(){
+ makeTerrain();
+ // Central city, radial street grid and varied skyline
+ for(let i=-4;i<=4;i++){road(i*42,0,620,7,Math.PI/2);road(0,i*42,620,7,0)}
+ for(let x=-170;x<=170;x+=42)for(let z=-170;z<=170;z+=42){
+  if(Math.abs(x)<45&&Math.abs(z)<45)continue;
+  const h=22+rand()*105,w=17+rand()*10,d=17+rand()*10;
+  building(x+(rand()-.5)*8,z+(rand()-.5)*8,w,d,h,'office');
+ }
+ // Industrial quarter
+ for(let i=0;i<13;i++){const x=390+(i%4)*48,z=-220+Math.floor(i/4)*55;building(x,z,36,43,12+rand()*5,'warehouse');}
+ for(let i=0;i<5;i++){const x=365+i*75;addMesh(objects,new THREE.CylinderGeometry(4,4,25,12),materials.metal,x,terrainHeight(x,-390)+12,-390);}
+ // Village
+ for(let i=0;i<22;i++){let x=-450+(i%5)*34,z=180+Math.floor(i/5)*35;building(x,z,15+rand()*4,14+rand()*4,7+rand()*3,'village')}
+ // Restricted compound
+ for(let x=440;x<650;x+=42)for(let z=160;z<350;z+=48)building(x,z,28,30,9+rand()*10,rand()>.5?'warehouse':'office');
+ for(let i=0;i<4;i++)tower(455+i*58,365);
+ // Forest belt
+ for(let i=0;i<1450;i++){let x=(rand()-.5)*1250,z=(rand()-.5)*1150;
+  if((Math.abs(x)<250&&Math.abs(z)<260)||(x>300&&x<690&&z>-430&&z<400))continue;
+  if(terrainHeight(x,z)>5)tree(x,z,.65+rand()*.75);
+ }
+ // Harbor, containers, cranes and ships
+ for(let i=0;i<7;i++)for(let j=0;j<4;j++){
+  const x=-610+i*36,z=-490+j*28;box(objects,x,terrainHeight(x,z)+4,z,30,8,23,[materials.red,materials.dark,materials.glass,materials.metal][(i+j)%4]);
+ }
+ for(let i=0;i<3;i++){let x=-520+i*95,z=-630;box(objects,x,2,z,105,4,25,materials.dark);box(objects,x,17,z,3,30,3,materials.metal);box(objects,x+18,31,z,40,2,3,materials.metal)}
+ // Airport and runway
+ box(objects,550,terrainHeight(550,-650)+.3,-650,420,.45,62,materials.road);
+ for(let i=-8;i<=8;i++)box(objects,550,terrainHeight(550,-650)+.6,-650+i*22,3,.12,9,materials.concrete);
+ building(790,-650,100,70,20,'warehouse');building(850,-560,65,48,13,'warehouse');
+ // Mountain access roads and tunnel mouths
+ for(let i=0;i<5;i++){let x=300+i*45,z=610-i*38;road(x,z,120,7,-.7)}
+ for(let side of [-1,1]){let x=side*390,z=610;addMesh(objects,new THREE.TorusGeometry(13,2,8,20,Math.PI),materials.dark,x,terrainHeight(x,z)+13,z,0,side>0?Math.PI:0,Math.PI/2)}
+ // Lake, river and bridges
+ const lake=addMesh(objects,new THREE.CircleGeometry(105,64),materials.water,-250,2,520);lake.rotation.x=-Math.PI/2;lake.name='Lake';
+ const river=box(objects,-110,2,450,28,.25,320,materials.water,.22);river.name='River';
+ for(let i=0;i<4;i++){let x=-110,z=360+i*65;box(objects,x,terrainHeight(x,z)+4,z,52,1.5,12,materials.concrete,.22)}
+ // Ruins
+ for(let i=0;i<16;i++){let x=650+(rand()-.5)*150,z=520+(rand()-.5)*120;building(x,z,10+rand()*10,10+rand()*10,4+rand()*10,'warehouse')}
+ // Decorative roads to connect districts
+ road(-330,-360,360,9,.65);road(250,380,420,9,-.35);road(-480,50,360,8,0);
+ // Coastline rocks
+ for(let i=0;i<240;i++){let a=rand()*Math.PI*2,r=HALF*(.83+rand()*.12),x=Math.cos(a)*r,z=Math.sin(a)*r;
+  const rock=addMesh(objects,new THREE.DodecahedronGeometry(3+rand()*8,0),materials.concrete,x,terrainHeight(x,z)+1,z);rock.scale.y=.5+rand();}
+ // Vehicle props
+ for(let i=0;i<32;i++){let x=(rand()-.5)*850,z=(rand()-.5)*850;if(Math.abs(x)<250&&Math.abs(z)<250)continue;
+  box(objects,x,terrainHeight(x,z)+1.3,z,5,1.4,2.5,materials.dark,rand()*Math.PI);
+ }
+}
+function init(){
+ scene=new THREE.Scene();scene.background=new THREE.Color('#9ab7c5');scene.fog=new THREE.FogExp2('#9ab7c5',.00042);
+ camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,5000);camera.position.set(0,150,360);
+ renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);
+ renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;container.appendChild(renderer.domElement);
+ scene.add(new THREE.HemisphereLight('#d8efff','#42513c',2.0));
+ const sun=new THREE.DirectionalLight('#fff0d6',3.1);sun.position.set(-450,800,250);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-900;sun.shadow.camera.right=900;sun.shadow.camera.top=900;sun.shadow.camera.bottom=-900;sun.shadow.bias=-.0002;scene.add(sun);
+ const fill=new THREE.DirectionalLight('#83b9d1',.65);fill.position.set(500,250,-500);scene.add(fill);
+ scene.add(objects);clock=new THREE.Clock();
+}
+function pointerLock(){renderer.domElement.requestPointerLock?.()}
+document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===renderer.domElement;document.querySelector('#mode').textContent=locked?'Maus aktiv':'Freiflug'});
+document.addEventListener('mousemove',e=>{if(!locked)return;yaw-=e.movementX*.0022;pitch-=e.movementY*.0022;pitch=Math.max(-1.48,Math.min(1.48,pitch));});
+document.addEventListener('wheel',e=>{if(!ready)return;camera.fov=THREE.MathUtils.clamp(camera.fov+e.deltaY*.025,28,95);camera.updateProjectionMatrix();},{passive:true});
+document.addEventListener('keydown',e=>keys[e.code]=true);document.addEventListener('keyup',e=>keys[e.code]=false);
+rendererSafeEvents();
+function rendererSafeEvents(){window.addEventListener('resize',()=>{if(!camera)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)})}
+function update(dt){
+ camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;
+ const speed=(keys.ShiftLeft?250:95)*dt;direction.set(0,0,0);
+ if(keys.KeyW)direction.z-=1;if(keys.KeyS)direction.z+=1;if(keys.KeyA)direction.x-=1;if(keys.KeyD)direction.x+=1;
+ direction.normalize().applyQuaternion(camera.quaternion);camera.position.addScaledVector(direction,speed);
+ if(keys.KeyQ)camera.position.y-=speed;if(keys.KeyE||keys.Space)camera.position.y+=speed;
+ camera.position.x=THREE.MathUtils.clamp(camera.position.x,-950,950);camera.position.z=THREE.MathUtils.clamp(camera.position.z,-950,950);camera.position.y=THREE.MathUtils.clamp(camera.position.y,4,1200);
+}
+let frames=0,last=performance.now(),fps=0;
+function animate(){requestAnimationFrame(animate);if(!ready)return;const dt=Math.min(clock.getDelta(),.05);update(dt);renderer.render(scene,camera);
+ frames++;const now=performance.now();if(now-last>500){fps=Math.round(frames*1000/(now-last));frames=0;last=now;document.querySelector('#stats').innerHTML=`FPS ${fps}<br>POS ${Math.round(camera.position.x)} / ${Math.round(camera.position.z)}`;drawMiniMap()}}
+function drawMiniMap(){const c=document.querySelector('#minimap'),ctx=c.getContext('2d');ctx.clearRect(0,0,300,300);ctx.fillStyle='#294c43';ctx.fillRect(0,0,300,300);ctx.fillStyle='#496d57';ctx.beginPath();ctx.ellipse(150,150,137,132,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#a5a18a';ctx.fillRect(105,105,90,90);ctx.fillStyle='#667b83';ctx.fillRect(205,205,55,18);ctx.fillStyle='#263a42';ctx.fillRect(35,42,60,45);ctx.fillStyle='#d5faff';ctx.beginPath();ctx.arc(150+camera.position.x/WORLD*270,150+camera.position.z/WORLD*270,4,0,Math.PI*2);ctx.fill()}
+function setQuality(q){const dpr=q==='high'?2:q==='medium'?1.5:1;renderer.setPixelRatio(Math.min(devicePixelRatio,dpr));renderer.shadowMap.enabled=q!=='low';renderer.shadowMap.needsUpdate=true;renderer.setSize(innerWidth,innerHeight)}
+async function launch(){document.querySelector('#startcover').style.display='none';document.querySelector('#loading').style.display='flex';init();makeIsland();ready=true;document.querySelector('#progress').style.width='100%';await new Promise(r=>setTimeout(r,350));document.querySelector('#loading').style.display='none';animate();birdView()}
+function birdView(){camera.position.set(0,820,900);yaw=0;pitch=-.65;camera.rotation.set(pitch,yaw,0,'YXZ');document.exitPointerLock?.()}
+window.addEventListener('error',e=>{const cover=document.querySelector('#startcover');if(cover){cover.style.display='flex';const p=cover.querySelector('p');if(p)p.textContent='Ladefehler: '+(e.message||'Unbekannter Fehler')+'. Bitte Internetverbindung prüfen und die Seite neu laden.';}});
+window.addEventListener('unhandledrejection',e=>{const cover=document.querySelector('#startcover');if(cover){cover.style.display='flex';const p=cover.querySelector('p');if(p)p.textContent='Ladefehler: '+(e.reason?.message||e.reason||'Unbekannter Fehler')+'. Bitte Internetverbindung prüfen und die Seite neu laden.';}});
+document.querySelector('#launch').onclick=launch;
+document.querySelector('#explore').onclick=()=>{if(!ready)return;camera.position.set(0,120,300);yaw=0;pitch=-.2;pointerLock()};
+document.querySelector('#bird').onclick=()=>{if(ready)birdView()};
+document.querySelector('#reset').onclick=()=>{if(ready){camera.position.set(0,820,900);yaw=0;pitch=-.65;camera.rotation.set(pitch,yaw,0,'YXZ')}};
+document.querySelector('#fullscreen').onclick=()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.()};
+document.querySelector('#quality').onchange=e=>setQuality(e.target.value);
+document.querySelector('#shadows').onchange=e=>{if(renderer){renderer.shadowMap.enabled=e.target.checked;renderer.shadowMap.needsUpdate=true}};
+document.querySelector('#ziphelp').onclick=()=>alert('Das komplette Projekt erhältst du über die ZIP-Datei. GLB exportiert die aktuell erzeugte Insel-Geometrie und Materialien. Für den Export kurz warten, bis der Browser die Datei erstellt hat.');
+document.querySelector('#export').onclick=()=>{
+ if(!ready){alert('Bitte zuerst die Welt laden.');return}
+ const btn=document.querySelector('#export');btn.textContent='Export läuft…';btn.disabled=true;
+ const exporter=new GLTFExporter();
+ exporter.parse(objects,result=>{const blob=new Blob([result],{type:'model/gltf-binary'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='island-zero-map.glb';a.click();URL.revokeObjectURL(url);btn.textContent='GLB exportieren';btn.disabled=false;},err=>{console.error(err);alert('GLB-Export fehlgeschlagen: '+err);btn.textContent='GLB exportieren';btn.disabled=false;},{binary:true,onlyVisible:true});
+};
+rendererSafeEvents();
+</script>
+</body></html>
